@@ -1,0 +1,1081 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Meta Ads: Ad × Media Performance</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0b0d12;
+    --panel: #151823;
+    --panel-2: #1b1f2d;
+    --border: #2a2f3f;
+    --text: #e8eaf0;
+    --muted: #9aa1b4;
+    --accent: #4f8cff;
+    --accent-2: #6ee7b7;
+    --warn: #f5a524;
+    --danger: #f45b69;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    padding: 32px 24px 80px;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .subtitle { color: var(--muted); font-size: 13px; margin-bottom: 24px; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 24px;
+    margin-bottom: 20px;
+  }
+  .card h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 16px; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 14px 20px;
+  }
+  .stack { display: flex; flex-direction: column; gap: 20px; }
+  label { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 6px; }
+  input[type=text], input[type=password], input[type=date], select {
+    width: 100%;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    padding: 9px 10px;
+    font-size: 13.5px;
+    font-family: inherit;
+  }
+  input:focus, select:focus { outline: none; border-color: var(--accent); }
+  /* color-scheme:dark (above) handles Firefox/Safari; this covers Chrome/Edge,
+     whose calendar icon otherwise renders near-invisible (dark-on-dark). */
+  input[type=date]::-webkit-calendar-picker-indicator { filter: invert(0.85); cursor: pointer; }
+  .hint { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+  .actions { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
+  button {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 20px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.secondary { background: var(--panel-2); border: 1px solid var(--border); color: var(--text); }
+  .status { font-size: 13px; color: var(--muted); font-family: var(--mono); }
+  .status.error { color: var(--danger); }
+  #log {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+    white-space: pre-wrap;
+    max-height: 140px;
+    overflow-y: auto;
+    margin-top: 10px;
+    display: none;
+  }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-bottom: 20px; }
+  .tile { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .tile .label { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+  .tile .value { font-size: 20px; font-weight: 700; margin-top: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; cursor: pointer; user-select: none; position: sticky; top: 0; background: var(--panel); }
+  th:hover { color: var(--text); }
+  td.media-name, td.ad-name { white-space: normal; max-width: 320px; }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+  .table-wrap { overflow-x: auto; overflow-y: auto; max-height: 560px; border: 1px solid var(--border); border-radius: 8px; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .badge.video { background: rgba(79,140,255,.15); color: var(--accent); }
+  .badge.image { background: rgba(110,231,183,.15); color: var(--accent-2); }
+  .badge.boosted_post, .badge.unknown { background: rgba(245,165,36,.15); color: var(--warn); }
+  .note { font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .note strong { color: var(--text); }
+  .checkbox-row { display: flex; align-items: center; gap: 8px; }
+  .checkbox-row input { width: auto; }
+  .filter-combinator { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; }
+  .filter-combinator label { display: flex; align-items: center; gap: 6px; color: var(--text); font-size: 13.5px; margin: 0; }
+  .filter-row { display: flex; gap: 10px; margin-bottom: 10px; align-items: center; }
+  .filter-row select.filterField { flex: 0 0 170px; }
+  .filter-row input.filterValue { flex: 1; min-width: 0; }
+  .filter-row .removeFilterRowBtn { flex: 0 0 auto; padding: 9px 14px; }
+  .page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+  .icon-btn {
+    flex: 0 0 auto;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+    line-height: 1;
+  }
+  .info-toggle {
+    background: none;
+    border: none;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0;
+    margin: 0;
+    width: 100%;
+    text-align: left;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .info-toggle:hover { color: var(--accent); }
+  .info-toggle .chevron { display: inline-block; font-size: 12px; transition: transform 0.15s ease; }
+  .info-toggle .chevron.open { transform: rotate(180deg); }
+  .info-panel { margin-top: 14px; }
+  .info-panel ul { margin: 0; padding-left: 18px; }
+  .info-panel li { margin-bottom: 8px; }
+  .info-panel li:last-child { margin-bottom: 0; }
+  .date-display { cursor: pointer; }
+  .calendar-popover {
+    display: none;
+    position: fixed;
+    z-index: 50;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    width: 260px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+  }
+  .cal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 13.5px; font-weight: 600; }
+  .cal-nav { background: none; border: none; color: var(--text); font-size: 16px; padding: 2px 10px; cursor: pointer; border-radius: 6px; font-weight: 600; }
+  .cal-nav:hover { background: var(--panel); }
+  .cal-weekdays, .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+  .cal-weekdays div { text-align: center; font-size: 11px; color: var(--muted); padding: 4px 0; }
+  .cal-cell { text-align: center; padding: 7px 0; font-size: 13px; border-radius: 6px; cursor: pointer; color: var(--text); }
+  .cal-cell:hover { background: var(--panel); }
+  .cal-cell.cal-today { outline: 1px solid var(--accent); outline-offset: -1px; }
+  .cal-cell.cal-selected { background: var(--accent); color: #fff; font-weight: 600; }
+  .cal-cell.cal-empty { cursor: default; }
+  .cal-cell.cal-empty:hover { background: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="page-header">
+    <div>
+      <h1>Meta Ads: Ad × Media Performance</h1>
+      <div class="subtitle">
+        Direct Graph API, no MCP / connector — runs entirely in this browser tab with the access token below.
+        Companion to the <code>fetch_ad_media_performance.py</code> script in this skill; same join logic, same gotchas handled.
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <button type="button" id="infoBtn" class="info-toggle" aria-expanded="false">
+      <span id="infoChevron" class="chevron">▾</span> How to use this
+    </button>
+    <div id="infoPanel" class="info-panel" style="display:none">
+      <ul class="note">
+        <li>Paste your access token, then type an ad account ID, or pick one from the dropdown (it fills automatically
+          from the last list you fetched; click ⟳ next to it to pull the latest from Meta). Pick
+          <strong>All accounts</strong> to run the report across every account the dropdown lists, one after another —
+          slower, and more likely to hit Meta's rate limits, the more accounts you have.</li>
+        <li>Pick a date range and the ad statuses to include.</li>
+        <li>Add one or more <strong>keyword filters</strong> (ad name / campaign name / media name) and choose
+          <strong>All (AND)</strong> or <strong>Any (OR)</strong> — these run after ads are joined to their creative
+          and resolved media, so all three levels combine freely.</li>
+        <li><strong>Dynamic Creative / Advantage+ ads</strong> resolve their media automatically from
+          <code>asset_feed_spec</code>; a true boosted post with no uploaded asset is labeled as such.</li>
+        <li><strong>Purchases / ROAS</strong> use the first of <code>omni_purchase</code>, <code>purchase</code>, or
+          <code>offsite_conversion.fb_pixel_purchase</code> that has data for that ad.</li>
+        <li>If a run fails with a network/CORS error rather than a "Graph API error:" message, use
+          <code>scripts/fetch_ad_media_performance.py</code> instead.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Meta connection</h2>
+    <div class="stack">
+      <div>
+        <label for="token">Access token</label>
+        <input type="password" id="token" autocomplete="off">
+        <div class="hint">Kept only in this tab's memory. Never saved, never sent anywhere except graph.facebook.com.</div>
+      </div>
+      <div>
+        <label for="accountId">Ad account ID</label>
+        <input type="text" id="accountId" placeholder="123456789 or act_123456789">
+        <div style="display:flex; gap:10px; margin-top:10px;">
+          <select id="accountIdSelect" style="display:none; flex:1; min-width:0;"></select>
+          <button type="button" id="refreshAccountsBtn" class="icon-btn secondary" title="Refresh your ad accounts list from Meta (bypasses the local cache)">⟳</button>
+        </div>
+        <div class="hint" id="accountsHint">Type an account ID above, or enter a token and click ⟳ to list the accounts it can access via <code>/me/adaccounts</code>.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Date range</h2>
+    <div class="grid">
+      <div>
+        <label for="datePreset">Range</label>
+        <select id="datePreset">
+          <option value="today">Today</option>
+          <option value="yesterday">Yesterday</option>
+          <option value="last_3d">Last 3 days</option>
+          <option value="last_7d" selected>Last 7 days</option>
+          <option value="last_14d">Last 14 days</option>
+          <option value="last_30d">Last 30 days</option>
+          <option value="last_90d">Last 90 days</option>
+          <option value="this_month">This month</option>
+          <option value="last_month">Last month</option>
+          <option value="this_quarter">This quarter</option>
+          <option value="custom">Custom range</option>
+        </select>
+      </div>
+    </div>
+    <div id="customRangeFields" style="display:none; gap:14px; margin-top:14px;">
+      <div id="sinceField" style="flex:1;">
+        <label for="sinceDisplay">Since</label>
+        <input type="text" id="sinceDisplay" class="date-display" placeholder="Select date" readonly>
+        <input type="hidden" id="since">
+      </div>
+      <div id="untilField" style="flex:1;">
+        <label for="untilDisplay">Until</label>
+        <input type="text" id="untilDisplay" class="date-display" placeholder="Select date" readonly>
+        <input type="hidden" id="until">
+      </div>
+    </div>
+  </div>
+
+  <div id="calendarPopover" class="calendar-popover"></div>
+
+  <div class="card">
+    <h2>Filters</h2>
+    <div class="grid">
+      <div>
+        <label for="statuses">Ad status</label>
+        <select id="statuses">
+          <option value="ACTIVE">Active</option>
+          <option value="PAUSED">Paused</option>
+          <option value="ACTIVE,PAUSED" selected>Active + Paused</option>
+        </select>
+      </div>
+    </div>
+
+    <div style="margin-top:20px;">
+      <label>Keyword filters</label>
+      <div class="filter-combinator">
+        <span class="hint" style="margin:0;">Match</span>
+        <label><input type="radio" name="filterCombinator" value="AND" checked> All (AND)</label>
+        <label><input type="radio" name="filterCombinator" value="OR"> Any (OR)</label>
+      </div>
+      <div id="filterRows"></div>
+      <button type="button" id="addFilterRowBtn" class="secondary">+ Add filter</button>
+    </div>
+
+    <div class="actions">
+      <button id="runBtn">Run report</button>
+      <span id="statusLine" class="status"></span>
+    </div>
+    <div id="log"></div>
+  </div>
+
+  <div id="results" style="display:none">
+    <div class="tiles" id="tiles"></div>
+    <div class="card">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px;">
+        <h2 style="margin:0;">Ads matching <span id="keywordLabel"></span> (click a column to sort)</h2>
+        <button id="csvBtn" class="secondary" style="white-space:nowrap;">Export CSV</button>
+      </div>
+      <div class="table-wrap">
+        <table id="resultsTable">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  // Pinned Graph API version. Fixed here deliberately, not a form field --
+  // keeps it in sync with scripts/fetch_ad_media_performance.py's GRAPH_API_VERSION.
+  const GRAPH_API_VERSION = "v23.0";
+  const PURCHASE_ACTION_TYPES = ["omni_purchase", "purchase", "offsite_conversion.fb_pixel_purchase"];
+  const INSIGHTS_FIELDS = "ad_id,ad_name,campaign_name,spend,impressions,clicks,ctr,cpm,reach,actions,action_values";
+  const FILTER_FIELDS = [
+    { value: "ad_name", label: "Ad name" },
+    { value: "campaign_name", label: "Campaign name" },
+    { value: "media_name", label: "Media name" },
+  ];
+  const CREATIVE_FIELDS = "id,name,effective_status,created_time,creative{object_type,video_id,image_hash,asset_feed_spec{images{hash},videos{video_id}}}";
+
+  // ---------- pure logic (mirrors scripts/fetch_ad_media_performance.py 1:1) ----------
+
+  function chunked(arr, size) {
+    const out = [];
+    for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+    return out;
+  }
+
+  function extractMediaRefs(creative) {
+    const videoIds = [];
+    const imageHashes = [];
+    if (!creative) return { videoIds, imageHashes };
+
+    if (creative.video_id) videoIds.push(creative.video_id);
+    if (creative.image_hash) imageHashes.push(creative.image_hash);
+
+    const afs = creative.asset_feed_spec || {};
+    (afs.videos || []).forEach(v => { if (v.video_id) videoIds.push(v.video_id); });
+    (afs.images || []).forEach(im => { if (im.hash) imageHashes.push(im.hash); });
+
+    return {
+      videoIds: [...new Set(videoIds)],
+      imageHashes: [...new Set(imageHashes)],
+    };
+  }
+
+  function resolveMedia(creative, videoTitles, imageNames) {
+    if (!creative) return { mediaType: "unknown", mediaName: "(no creative)" };
+
+    const { videoIds, imageHashes } = extractMediaRefs(creative);
+    const names = [];
+    const types = [];
+    videoIds.forEach(vid => {
+      const title = videoTitles[vid];
+      names.push(title ? title : `[unresolved video ${vid}]`);
+      types.push("video");
+    });
+    imageHashes.forEach(h => {
+      const name = imageNames[h];
+      names.push(name ? name : `[unresolved image ${h}]`);
+      types.push("image");
+    });
+
+    if (names.length) {
+      return { mediaType: [...new Set(types)].sort().join(","), mediaName: names.join(", ") };
+    }
+    if (creative.object_type === "SHARE") {
+      return { mediaType: "boosted_post", mediaName: "(boosted post, no uploaded asset)" };
+    }
+    return { mediaType: "unknown", mediaName: "(no uploaded asset)" };
+  }
+
+  function sumValueForType(entries, actionType) {
+    let total = 0, found = false;
+    (entries || []).forEach(e => {
+      if (e.action_type === actionType) {
+        found = true;
+        const v = parseFloat(e.value);
+        if (!Number.isNaN(v)) total += v;
+      }
+    });
+    return { total, found };
+  }
+
+  function extractPurchaseMetrics(actions, actionValues) {
+    let purchases = 0, winningType = null;
+    for (const t of PURCHASE_ACTION_TYPES) {
+      const { total, found } = sumValueForType(actions, t);
+      if (found) { purchases = total; winningType = t; break; }
+    }
+    let purchaseValue = 0;
+    if (winningType) {
+      purchaseValue = sumValueForType(actionValues, winningType).total;
+    }
+    return { purchases, purchaseValue };
+  }
+
+  function summarizeActions(actions) {
+    if (!actions || !actions.length) return "";
+    return actions.map(e => `${e.action_type}=${e.value}`).join("; ");
+  }
+
+  // filters: [{field, value}], field one of ad_name/campaign_name/media_name, value a
+  // "contains" substring (case-insensitive). Empty-value rows are ignored by the caller
+  // before this runs. combinator "AND" requires every filter to match; "OR" requires any.
+  // Pulls every "SRA<digits>" code out of a (possibly comma-joined, for dynamic
+  // creative) media name, e.g. 'Meta - ... secret_1080x1080_(SRA2048).jpg_105' -> 'SRA2048'.
+  // Multiple distinct codes (a dynamic creative with several assets) are de-duplicated.
+  function extractCreativeCodes(mediaName) {
+    if (!mediaName) return "";
+    const matches = mediaName.match(/SRA\d+/gi) || [];
+    return [...new Set(matches.map(s => s.toUpperCase()))].join(", ");
+  }
+
+  // Whole days between an ad's created_time and now -- "how long has this ad existed".
+  function daysActive(createdTime) {
+    if (!createdTime) return null;
+    const created = new Date(createdTime);
+    if (Number.isNaN(created.getTime())) return null;
+    const diffMs = Date.now() - created.getTime();
+    return Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
+  }
+
+  function matchesFilters(row, filters, combinator) {
+    const active = (filters || []).filter(f => f && f.value && f.value.trim());
+    if (!active.length) return true;
+    const checks = active.map(f => String(row[f.field] || "").toLowerCase().includes(f.value.trim().toLowerCase()));
+    return combinator === "OR" ? checks.some(Boolean) : checks.every(Boolean);
+  }
+
+  // ---------- Graph API I/O ----------
+
+  async function graphFetch(url, params) {
+    let fullUrl = url;
+    if (params) {
+      const qs = new URLSearchParams(params).toString();
+      fullUrl = url + (url.includes("?") ? "&" : "?") + qs;
+    }
+    let resp;
+    try {
+      resp = await fetch(fullUrl);
+    } catch (e) {
+      throw new Error(`Network/CORS error calling Graph API: ${e.message}. If this persists, use the Python script instead.`);
+    }
+    let data;
+    try {
+      data = await resp.json();
+    } catch (e) {
+      throw new Error(`Non-JSON response from Graph API (HTTP ${resp.status}).`);
+    }
+    if (data && data.error) {
+      const err = data.error;
+      throw new Error(`Graph API error: ${err.message} (type=${err.type}, code=${err.code}${err.error_subcode ? ", subcode=" + err.error_subcode : ""})`);
+    }
+    if (!resp.ok) throw new Error(`HTTP ${resp.status} from Graph API.`);
+    return data;
+  }
+
+  async function graphPaginate(url, params, onPage) {
+    let results = [];
+    let nextUrl = url, nextParams = params;
+    let page = 0;
+    while (nextUrl) {
+      const data = await graphFetch(nextUrl, nextParams);
+      const rows = data.data || [];
+      results = results.concat(rows);
+      page += 1;
+      if (onPage) onPage(page, rows.length, results.length);
+      nextUrl = (data.paging && data.paging.next) || null;
+      nextParams = null;
+    }
+    return results;
+  }
+
+  async function fetchAdInsights(accountId, token, apiVersion, dateMode, datePreset, since, until, statuses, log) {
+    const url = `https://graph.facebook.com/${apiVersion}/${accountId}/insights`;
+    // Ad name / campaign name / media name filters are all applied client-side after the
+    // join (see matchesFilters) so they can be freely combined with AND/OR -- media name
+    // only exists post-join anyway, and pre-filtering ad/campaign name here via the API's
+    // `filtering` param would AND them together with no way to express OR across levels.
+    const filtering = [{ field: "ad.effective_status", operator: "IN", value: statuses }];
+    const params = {
+      level: "ad",
+      fields: INSIGHTS_FIELDS,
+      filtering: JSON.stringify(filtering),
+      limit: "500",
+      access_token: token,
+    };
+    if (dateMode === "preset") params.date_preset = datePreset;
+    else params.time_range = JSON.stringify({ since, until });
+    return graphPaginate(url, params, (p, n, total) => log(`Insights page ${p}: +${n} ad(s) (${total} total)`));
+  }
+
+  async function fetchAdCreatives(adIds, token, apiVersion, log) {
+    const base = `https://graph.facebook.com/${apiVersion}/`;
+    let result = {};
+    const batches = chunked(adIds, 50);
+    for (let i = 0; i < batches.length; i++) {
+      const params = { ids: batches[i].join(","), fields: CREATIVE_FIELDS, access_token: token };
+      const data = await graphFetch(base, params);
+      Object.assign(result, data);
+      log(`Resolved creatives for batch ${i + 1}/${batches.length} (${batches[i].length} ad(s))`);
+    }
+    return result;
+  }
+
+  async function fetchAccountVideos(accountId, token, apiVersion, log) {
+    const url = `https://graph.facebook.com/${apiVersion}/${accountId}/advideos`;
+    const rows = await graphPaginate(url, { fields: "id,title,created_time", limit: "500", access_token: token },
+      (p, n, total) => log(`Account videos page ${p}: +${n} (${total} total)`));
+    const map = {};
+    rows.forEach(r => { map[r.id] = r.title; });
+    return map;
+  }
+
+  async function fetchImageNames(accountId, token, apiVersion, hashes, log) {
+    if (!hashes.length) return {};
+    const url = `https://graph.facebook.com/${apiVersion}/${accountId}/adimages`;
+    let result = {};
+    const batches = chunked(hashes, 50);
+    for (let i = 0; i < batches.length; i++) {
+      const rows = await graphPaginate(url, { fields: "hash,name", hashes: JSON.stringify(batches[i]), limit: "500", access_token: token });
+      rows.forEach(r => { result[r.hash] = r.name; });
+      log(`Resolved image names batch ${i + 1}/${batches.length}`);
+    }
+    return result;
+  }
+
+  async function fetchMyAdAccounts(token, apiVersion) {
+    const url = `https://graph.facebook.com/${apiVersion}/me/adaccounts`;
+    const rows = await graphPaginate(url, {
+      fields: "account_id,name,business_name,account_status",
+      limit: "200",
+      access_token: token,
+    });
+    // Sort active accounts first, then alphabetically by name.
+    return rows.sort((a, b) => {
+      const aActive = a.account_status === 1 ? 0 : 1;
+      const bActive = b.account_status === 1 ? 0 : 1;
+      if (aActive !== bActive) return aActive - bActive;
+      return (a.name || "").localeCompare(b.name || "");
+    });
+  }
+
+  async function fetchAccountInfo(accountId, token, apiVersion) {
+    const url = `https://graph.facebook.com/${apiVersion}/${accountId}`;
+    try {
+      const data = await graphFetch(url, { fields: "name,account_id", access_token: token });
+      return { id: data.account_id ? `act_${data.account_id}` : accountId, name: data.name || null };
+    } catch (e) {
+      return { id: accountId, name: null };
+    }
+  }
+
+  // ---------- orchestration ----------
+
+  async function buildReport(opts, log) {
+    const accountId = opts.accountId.startsWith("act_") ? opts.accountId : `act_${opts.accountId}`;
+
+    log("Fetching ad account info…");
+    const accountInfo = await fetchAccountInfo(accountId, opts.token, opts.apiVersion);
+
+    log("Fetching ad insights (delivery-based, not ad creation date)…");
+    const insightRows = await fetchAdInsights(
+      accountId, opts.token, opts.apiVersion, opts.dateMode, opts.datePreset,
+      opts.since, opts.until, opts.statuses, log
+    );
+    if (!insightRows.length) {
+      return { rows: [], message: "No ads found with delivery in the given range/filters." };
+    }
+
+    const adIds = [...new Set(insightRows.map(r => r.ad_id).filter(Boolean))];
+    log(`Found ${adIds.length} ad(s) with delivery in range. Resolving creatives…`);
+    const creativesByAd = await fetchAdCreatives(adIds, opts.token, opts.apiVersion, log);
+
+    const allVideoIds = new Set();
+    const allImageHashes = new Set();
+    Object.values(creativesByAd).forEach(obj => {
+      if (!obj || typeof obj !== "object" || obj.error) return;
+      const { videoIds, imageHashes } = extractMediaRefs(obj.creative);
+      videoIds.forEach(v => allVideoIds.add(v));
+      imageHashes.forEach(h => allImageHashes.add(h));
+    });
+
+    log("Resolving video titles via advideos…");
+    const videoTitles = await fetchAccountVideos(accountId, opts.token, opts.apiVersion, log);
+    log("Resolving image names via adimages…");
+    const imageNames = await fetchImageNames(accountId, opts.token, opts.apiVersion, [...allImageHashes], log);
+
+    const rows = insightRows.map(r => {
+      const obj = creativesByAd[r.ad_id];
+      let status = null, creative = null, createdTime = null;
+      if (obj && typeof obj === "object" && !obj.error) {
+        status = obj.effective_status;
+        creative = obj.creative;
+        createdTime = obj.created_time;
+      }
+      const { mediaType, mediaName } = resolveMedia(creative, videoTitles, imageNames);
+      const { purchases, purchaseValue } = extractPurchaseMetrics(r.actions, r.action_values);
+      const spend = parseFloat(r.spend) || 0;
+      return {
+        ad_account_id: accountInfo.id,
+        ad_account_name: accountInfo.name || accountInfo.id,
+        ad_id: r.ad_id,
+        ad_name: r.ad_name,
+        campaign_name: r.campaign_name,
+        status,
+        creative_code: extractCreativeCodes(mediaName),
+        media_type: mediaType,
+        media_name: mediaName,
+        active_days: daysActive(createdTime),
+        spend,
+        impressions: Math.round(parseFloat(r.impressions) || 0),
+        clicks: Math.round(parseFloat(r.clicks) || 0),
+        ctr: parseFloat(r.ctr) || 0,
+        cpm: parseFloat(r.cpm) || 0,
+        reach: Math.round(parseFloat(r.reach) || 0),
+        purchases,
+        purchase_value: purchaseValue,
+        roas: spend ? purchaseValue / spend : 0,
+        actions_summary: summarizeActions(r.actions),
+      };
+    });
+
+    const combinator = opts.filterCombinator === "OR" ? "OR" : "AND";
+    const filtered = rows.filter(r => matchesFilters(r, opts.filters, combinator));
+    log(`Done: ${filtered.length} of ${rows.length} ad(s) match the filters (${combinator}).`);
+    return { rows: filtered, message: null };
+  }
+
+  // Exposed for the test harness (osascript/node) run outside the DOM.
+  if (typeof module !== "undefined") {
+    module.exports = { chunked, extractMediaRefs, resolveMedia, extractPurchaseMetrics, summarizeActions, matchesFilters, extractCreativeCodes, daysActive };
+  }
+  if (typeof globalThis !== "undefined") {
+    globalThis.__metaAdMediaDashboard = { chunked, extractMediaRefs, resolveMedia, extractPurchaseMetrics, summarizeActions, matchesFilters, extractCreativeCodes, daysActive, buildReport, fetchAccountInfo };
+  }
+
+  // ---------- UI wiring (skipped when there's no document, e.g. under a JS test harness) ----------
+  if (typeof document === "undefined") return;
+
+  const $ = id => document.getElementById(id);
+  let lastRows = [];
+  let loadedAccounts = [];
+
+  $("datePreset").addEventListener("change", () => {
+    const isCustom = $("datePreset").value === "custom";
+    $("customRangeFields").style.display = isCustom ? "flex" : "none";
+  });
+
+  // ---------- custom calendar for the custom date range (themed, replaces the native picker) ----------
+
+  function toIsoDate(date) {
+    const y = date.getFullYear(), m = String(date.getMonth() + 1).padStart(2, "0"), d = String(date.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  function formatDisplayDate(iso) {
+    if (!iso) return "";
+    const [y, m, d] = iso.split("-").map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  }
+
+  let calendarTarget = null; // "since" | "until"
+  let calendarViewDate = new Date();
+
+  function closeCalendar() {
+    $("calendarPopover").style.display = "none";
+    calendarTarget = null;
+  }
+
+  function renderCalendar() {
+    const pop = $("calendarPopover");
+    const year = calendarViewDate.getFullYear();
+    const month = calendarViewDate.getMonth();
+    const startDay = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const todayIso = toIsoDate(new Date());
+    const selectedIso = calendarTarget ? $(calendarTarget).value : "";
+    const monthLabel = new Date(year, month, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+
+    let cells = "";
+    for (let i = 0; i < startDay; i++) cells += `<div class="cal-cell cal-empty"></div>`;
+    for (let d = 1; d <= daysInMonth; d++) {
+      const iso = toIsoDate(new Date(year, month, d));
+      const cls = ["cal-cell"];
+      if (iso === todayIso) cls.push("cal-today");
+      if (iso === selectedIso) cls.push("cal-selected");
+      cells += `<div class="${cls.join(" ")}" data-date="${iso}">${d}</div>`;
+    }
+
+    pop.innerHTML =
+      `<div class="cal-header">
+        <button type="button" class="cal-nav" id="calPrev">‹</button>
+        <span>${monthLabel}</span>
+        <button type="button" class="cal-nav" id="calNext">›</button>
+      </div>
+      <div class="cal-weekdays">${["S", "M", "T", "W", "T", "F", "S"].map(d => `<div>${d}</div>`).join("")}</div>
+      <div class="cal-grid">${cells}</div>`;
+
+    pop.querySelector("#calPrev").addEventListener("click", (e) => {
+      e.stopPropagation();
+      calendarViewDate = new Date(year, month - 1, 1);
+      renderCalendar();
+    });
+    pop.querySelector("#calNext").addEventListener("click", (e) => {
+      e.stopPropagation();
+      calendarViewDate = new Date(year, month + 1, 1);
+      renderCalendar();
+    });
+    pop.querySelectorAll(".cal-cell[data-date]").forEach(cell => {
+      cell.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const iso = cell.dataset.date;
+        $(calendarTarget).value = iso;
+        $(calendarTarget + "Display").value = formatDisplayDate(iso);
+        closeCalendar();
+      });
+    });
+  }
+
+  function openCalendar(target, anchorEl) {
+    calendarTarget = target;
+    const current = $(target).value;
+    calendarViewDate = current ? new Date(current + "T00:00:00") : new Date();
+    renderCalendar();
+    const rect = anchorEl.getBoundingClientRect();
+    const pop = $("calendarPopover");
+    pop.style.top = (rect.bottom + 6) + "px";
+    pop.style.left = rect.left + "px";
+    pop.style.display = "block";
+  }
+
+  $("sinceDisplay").addEventListener("click", (e) => {
+    e.stopPropagation();
+    openCalendar("since", $("sinceDisplay"));
+  });
+  $("untilDisplay").addEventListener("click", (e) => {
+    e.stopPropagation();
+    openCalendar("until", $("untilDisplay"));
+  });
+  document.addEventListener("click", (e) => {
+    const pop = $("calendarPopover");
+    if (pop.style.display === "none") return;
+    if (pop.contains(e.target)) return;
+    closeCalendar();
+  });
+
+  function setStatus(text, isError) {
+    const el = $("statusLine");
+    el.textContent = text;
+    el.className = "status" + (isError ? " error" : "");
+  }
+
+  function appendLog(line) {
+    const el = $("log");
+    el.style.display = "block";
+    el.textContent += (el.textContent ? "\n" : "") + line;
+    el.scrollTop = el.scrollHeight;
+  }
+
+  function fmtMoney(n) { return "₹" + (n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function fmtNum(n) { return (n || 0).toLocaleString(); }
+
+  function renderTiles(rows) {
+    const totalSpend = rows.reduce((s, r) => s + r.spend, 0);
+    const totalPurchases = rows.reduce((s, r) => s + r.purchases, 0);
+    const totalPurchaseValue = rows.reduce((s, r) => s + r.purchase_value, 0);
+    const blendedRoas = totalSpend ? totalPurchaseValue / totalSpend : 0;
+    const tiles = [
+      ["Matching ads", fmtNum(rows.length)],
+      ["Total spend", fmtMoney(totalSpend)],
+      ["Purchases", fmtNum(totalPurchases)],
+      ["Purchase value", fmtMoney(totalPurchaseValue)],
+      ["Blended ROAS", blendedRoas.toFixed(2) + "x"],
+    ];
+    $("tiles").innerHTML = tiles.map(([label, value]) =>
+      `<div class="tile"><div class="label">${label}</div><div class="value">${value}</div></div>`
+    ).join("");
+  }
+
+  const COLUMNS = [
+    { key: "ad_account_name", label: "Account" },
+    { key: "ad_name", label: "Ad name" },
+    { key: "creative_code", label: "Creative code" },
+    { key: "media_name", label: "Media name" },
+    { key: "media_type", label: "Type" },
+    { key: "status", label: "Status" },
+    { key: "active_days", label: "Active days", fmt: n => n == null ? "—" : fmtNum(n) },
+    { key: "spend", label: "Spend", fmt: fmtMoney },
+    { key: "impressions", label: "Impr.", fmt: fmtNum },
+    { key: "clicks", label: "Clicks", fmt: fmtNum },
+    { key: "ctr", label: "CTR", fmt: n => (n || 0).toFixed(2) + "%" },
+    { key: "cpm", label: "CPM", fmt: fmtMoney },
+    { key: "reach", label: "Reach", fmt: fmtNum },
+    { key: "purchases", label: "Purchases", fmt: fmtNum },
+    { key: "purchase_value", label: "Purch. value", fmt: fmtMoney },
+    { key: "roas", label: "ROAS", fmt: n => (n || 0).toFixed(2) + "x" },
+  ];
+
+  let sortKey = "spend", sortDir = -1;
+
+  function renderTable(rows) {
+    const sorted = [...rows].sort((a, b) => {
+      const av = a[sortKey], bv = b[sortKey];
+      if (typeof av === "string") return sortDir * av.localeCompare(bv || "");
+      return sortDir * ((av || 0) - (bv || 0));
+    });
+
+    const thead = document.querySelector("#resultsTable thead");
+    thead.innerHTML = "<tr>" + COLUMNS.map(c =>
+      `<th data-key="${c.key}">${c.label}${sortKey === c.key ? (sortDir === 1 ? " ▲" : " ▼") : ""}</th>`
+    ).join("") + "</tr>";
+    thead.querySelectorAll("th").forEach(th => {
+      th.addEventListener("click", () => {
+        const key = th.dataset.key;
+        if (sortKey === key) sortDir *= -1; else { sortKey = key; sortDir = -1; }
+        renderTable(lastRows);
+      });
+    });
+
+    const tbody = document.querySelector("#resultsTable tbody");
+    tbody.innerHTML = sorted.map(r => {
+      const cells = COLUMNS.map(c => {
+        const raw = r[c.key];
+        const val = c.fmt ? c.fmt(raw) : (raw == null ? "" : raw);
+        if (c.key === "media_type") return `<td><span class="badge ${raw}">${raw}</span></td>`;
+        const cls = c.key === "media_name" ? "media-name" : (c.key === "ad_name" ? "ad-name" : "");
+        return `<td class="${cls}">${String(val).replace(/</g, "&lt;")}</td>`;
+      }).join("");
+      return `<tr>${cells}</tr>`;
+    }).join("");
+  }
+
+  function toCsv(rows) {
+    if (!rows.length) return "";
+    const keys = Object.keys(rows[0]);
+    const esc = v => {
+      const s = v == null ? "" : String(v);
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    return [keys.join(","), ...rows.map(r => keys.map(k => esc(r[k])).join(","))].join("\n");
+  }
+
+  // ---------- ad account list: fetch once, remember in this browser, refresh on demand ----------
+
+  const ACCOUNTS_CACHE_KEY = "metaAdMediaDashboard.cachedAdAccounts.v1";
+
+  function loadCachedAccounts() {
+    try {
+      const raw = localStorage.getItem(ACCOUNTS_CACHE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.accounts) || !parsed.accounts.length) return null;
+      return parsed;
+    } catch (e) {
+      return null; // storage disabled (e.g. private browsing) -- just skip caching
+    }
+  }
+
+  function saveCachedAccounts(accounts) {
+    try {
+      localStorage.setItem(ACCOUNTS_CACHE_KEY, JSON.stringify({ accounts, savedAt: new Date().toISOString() }));
+    } catch (e) {
+      // storage full/disabled -- the dropdown still works for this page load, just won't persist
+    }
+  }
+
+  function populateAccountSelect(accounts, hintText) {
+    const select = $("accountIdSelect");
+    loadedAccounts = accounts;
+    if (!accounts.length) {
+      select.style.display = "none";
+      $("accountsHint").textContent = "No ad accounts found for this token.";
+      return;
+    }
+    const options = ['<option value="">Select an account…</option>', `<option value="ALL">All accounts (${accounts.length})</option>`]
+      .concat(accounts.map(a => {
+        const label = `${a.name || a.business_name || "(unnamed)"} — ${a.account_id}${a.account_status !== 1 ? " (inactive)" : ""}`;
+        return `<option value="act_${a.account_id}">${label.replace(/</g, "&lt;")}</option>`;
+      }));
+    select.innerHTML = options.join("");
+    select.style.display = "";
+    $("accountsHint").textContent = hintText;
+  }
+
+  async function refreshAccountsFromApi(token) {
+    const refreshBtn = $("refreshAccountsBtn");
+    const hint = $("accountsHint");
+    refreshBtn.disabled = true;
+    const prevRefreshLabel = refreshBtn.textContent;
+    refreshBtn.textContent = "…";
+    hint.textContent = "Fetching ad accounts from Meta…";
+    try {
+      const accounts = await fetchMyAdAccounts(token, GRAPH_API_VERSION);
+      saveCachedAccounts(accounts);
+      populateAccountSelect(accounts, `${accounts.length} account(s) fetched just now and saved locally for next time.`);
+    } catch (e) {
+      hint.textContent = e.message;
+    } finally {
+      refreshBtn.disabled = false;
+      refreshBtn.textContent = prevRefreshLabel;
+    }
+  }
+
+  // The only account-list action left is ⟳: it always hits the live API and overwrites
+  // the cache. The cached list itself auto-populates below on page load (see
+  // initCachedAccounts) with no click needed, so there's nothing left for a separate
+  // "Load my accounts" button to do that isn't already covered by one of those two.
+  $("refreshAccountsBtn").addEventListener("click", async () => {
+    const token = $("token").value.trim();
+    if (!token) {
+      $("accountsHint").textContent = "Enter an access token above first.";
+      return;
+    }
+    await refreshAccountsFromApi(token);
+  });
+
+  $("accountIdSelect").addEventListener("change", (e) => {
+    if (e.target.value === "ALL") {
+      $("accountId").value = "";
+      $("accountId").disabled = true;
+      $("accountId").placeholder = "All accounts selected — this field is ignored";
+    } else {
+      $("accountId").disabled = false;
+      $("accountId").placeholder = "123456789 or act_123456789";
+      if (e.target.value) $("accountId").value = e.target.value;
+    }
+  });
+
+  // Show whatever was cached from a previous visit immediately, no click needed.
+  (function initCachedAccounts() {
+    const cached = loadCachedAccounts();
+    if (cached) {
+      populateAccountSelect(
+        cached.accounts,
+        `${cached.accounts.length} account(s) from a previous session (saved ${new Date(cached.savedAt).toLocaleString()}). Enter your token and click ⟳ to refresh.`
+      );
+    }
+  })();
+
+  // ---------- keyword filter rows (ad name / campaign name / media name, AND/OR) ----------
+
+  let filterRowSeq = 0;
+
+  function createFilterRow(field, value) {
+    const row = document.createElement("div");
+    row.className = "filter-row";
+    row.dataset.rowId = "filterRow" + (++filterRowSeq);
+    row.innerHTML =
+      `<select class="filterField">` +
+      FILTER_FIELDS.map(f => `<option value="${f.value}">${f.label}</option>`).join("") +
+      `</select>` +
+      `<input type="text" class="filterValue" placeholder="contains…">` +
+      `<button type="button" class="secondary removeFilterRowBtn" title="Remove this filter">×</button>`;
+    row.querySelector(".filterField").value = field;
+    row.querySelector(".filterValue").value = value || "";
+    row.querySelector(".removeFilterRowBtn").addEventListener("click", () => row.remove());
+    return row;
+  }
+
+  function addFilterRow(field, value) {
+    $("filterRows").appendChild(createFilterRow(field, value));
+  }
+
+  function getFilterRows() {
+    return [...document.querySelectorAll("#filterRows .filter-row")].map(row => ({
+      field: row.querySelector(".filterField").value,
+      value: row.querySelector(".filterValue").value.trim(),
+    }));
+  }
+
+  $("addFilterRowBtn").addEventListener("click", () => addFilterRow("ad_name", ""));
+
+  $("infoBtn").addEventListener("click", () => {
+    const panel = $("infoPanel");
+    const opening = panel.style.display === "none";
+    panel.style.display = opening ? "block" : "none";
+    $("infoChevron").classList.toggle("open", opening);
+    $("infoBtn").setAttribute("aria-expanded", String(opening));
+  });
+
+  // Seed with one row matching the dashboard's old default behavior (media name contains SRA).
+  addFilterRow("media_name", "SRA");
+
+  $("csvBtn").addEventListener("click", () => {
+    const csv = toCsv(lastRows);
+    const blob = new Blob([csv], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "ad_media_performance.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  });
+
+  $("runBtn").addEventListener("click", async () => {
+    const token = $("token").value.trim();
+    const runAllAccounts = $("accountIdSelect").value === "ALL";
+    const accountId = $("accountId").value.trim();
+    const datePreset = $("datePreset").value;
+    const dateMode = datePreset === "custom" ? "custom" : "preset";
+    const since = $("since").value;
+    const until = $("until").value;
+    const apiVersion = GRAPH_API_VERSION;
+    const statuses = $("statuses").value.split(",").map(s => s.trim().toUpperCase()).filter(Boolean);
+    const filters = getFilterRows().filter(f => f.value);
+    const filterCombinator = document.querySelector('input[name="filterCombinator"]:checked').value;
+
+    if (!token) { setStatus("Access token is required.", true); return; }
+    if (!runAllAccounts && !accountId) { setStatus("Ad account ID is required.", true); return; }
+    if (runAllAccounts && !loadedAccounts.length) { setStatus("No accounts loaded — click ⟳ to fetch your accounts first.", true); return; }
+    if (dateMode === "custom" && (!since || !until)) { setStatus("Provide both Since and Until for a custom range.", true); return; }
+    if (!statuses.length) { setStatus("Provide at least one status.", true); return; }
+
+    $("runBtn").disabled = true;
+    $("csvBtn").disabled = true;
+    $("log").textContent = "";
+    $("results").style.display = "none";
+    setStatus("Running…");
+
+    try {
+      let rows = [];
+      let message = null;
+      const baseOpts = { token, apiVersion, dateMode, datePreset, since, until, statuses, filters, filterCombinator };
+
+      if (runAllAccounts) {
+        setStatus(`Running across ${loadedAccounts.length} account(s)…`);
+        for (let i = 0; i < loadedAccounts.length; i++) {
+          const acc = loadedAccounts[i];
+          const accId = `act_${acc.account_id}`;
+          appendLog(`\n=== Account ${i + 1}/${loadedAccounts.length}: ${acc.name || acc.business_name || accId} ===`);
+          setStatus(`Running across ${loadedAccounts.length} account(s)… (${i + 1}/${loadedAccounts.length})`);
+          try {
+            const result = await buildReport({ ...baseOpts, accountId: accId }, appendLog);
+            rows = rows.concat(result.rows);
+          } catch (e) {
+            appendLog(`ERROR for ${acc.name || acc.business_name || accId}: ${e.message}`);
+          }
+        }
+        if (!rows.length) message = "No ads found with delivery in the given range/filters across any account.";
+      } else {
+        const result = await buildReport({ ...baseOpts, accountId }, appendLog);
+        rows = result.rows;
+        message = result.message;
+      }
+
+      lastRows = rows;
+      if (message) {
+        setStatus(message, false);
+      } else {
+        setStatus(`${rows.length} ad(s) matched.`, false);
+        const filterSummary = filters.length
+          ? filters.map(f => `${FILTER_FIELDS.find(x => x.value === f.field).label} contains "${f.value}"`)
+              .join(filterCombinator === "OR" ? " OR " : " AND ")
+          : "(no filters)";
+        $("keywordLabel").textContent = filterSummary;
+        $("results").style.display = "block";
+        renderTiles(rows);
+        renderTable(rows);
+        $("csvBtn").disabled = rows.length === 0;
+      }
+    } catch (e) {
+      setStatus(e.message, true);
+      appendLog("ERROR: " + e.message);
+    } finally {
+      $("runBtn").disabled = false;
+    }
+  });
+})();
+</script>
+</body>
+</html>
