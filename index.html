@@ -100,6 +100,8 @@
   .badge.video { background: rgba(79,140,255,.15); color: var(--accent); }
   .badge.image { background: rgba(110,231,183,.15); color: var(--accent-2); }
   .badge.boosted_post, .badge.unknown { background: rgba(245,165,36,.15); color: var(--warn); }
+  .preview-cell { width: 56px; }
+  .thumb { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); display: block; }
   .note { font-size: 12px; color: var(--muted); line-height: 1.5; }
   .note strong { color: var(--text); }
   .checkbox-row { display: flex; align-items: center; gap: 8px; }
@@ -288,6 +290,7 @@
 
     <div class="actions">
       <button id="runBtn">Run report</button>
+      <button id="stopBtn" class="secondary" style="display:none">Stop</button>
       <span id="statusLine" class="status"></span>
     </div>
     <div id="log"></div>
@@ -324,7 +327,7 @@
     { value: "campaign_name", label: "Campaign name" },
     { value: "media_name", label: "Media name" },
   ];
-  const CREATIVE_FIELDS = "id,name,effective_status,created_time,creative{object_type,video_id,image_hash,asset_feed_spec{images{hash},videos{video_id}}}";
+  const CREATIVE_FIELDS = "id,name,effective_status,created_time,creative{object_type,video_id,image_hash,thumbnail_url,asset_feed_spec{images{hash},videos{video_id}}}";
 
   // ---------- pure logic (mirrors scripts/fetch_ad_media_performance.py 1:1) ----------
 
@@ -464,11 +467,16 @@
     return data;
   }
 
-  async function graphPaginate(url, params, onPage) {
+  function checkCancelled(cancelToken) {
+    if (cancelToken && cancelToken.cancelled) throw new Error("Stopped by user.");
+  }
+
+  async function graphPaginate(url, params, onPage, cancelToken) {
     let results = [];
     let nextUrl = url, nextParams = params;
     let page = 0;
     while (nextUrl) {
+      checkCancelled(cancelToken);
       const data = await graphFetch(nextUrl, nextParams);
       const rows = data.data || [];
       results = results.concat(rows);
@@ -480,7 +488,7 @@
     return results;
   }
 
-  async function fetchAdInsights(accountId, token, apiVersion, dateMode, datePreset, since, until, statuses, log) {
+  async function fetchAdInsights(accountId, token, apiVersion, dateMode, datePreset, since, until, statuses, log, cancelToken) {
     const url = `https://graph.facebook.com/${apiVersion}/${accountId}/insights`;
     // Ad name / campaign name / media name filters are all applied client-side after the
     // join (see matchesFilters) so they can be freely combined with AND/OR -- media name
@@ -496,14 +504,15 @@
     };
     if (dateMode === "preset") params.date_preset = datePreset;
     else params.time_range = JSON.stringify({ since, until });
-    return graphPaginate(url, params, (p, n, total) => log(`Insights page ${p}: +${n} ad(s) (${total} total)`));
+    return graphPaginate(url, params, (p, n, total) => log(`Insights page ${p}: +${n} ad(s) (${total} total)`), cancelToken);
   }
 
-  async function fetchAdCreatives(adIds, token, apiVersion, log) {
+  async function fetchAdCreatives(adIds, token, apiVersion, log, cancelToken) {
     const base = `https://graph.facebook.com/${apiVersion}/`;
     let result = {};
     const batches = chunked(adIds, 50);
     for (let i = 0; i < batches.length; i++) {
+      checkCancelled(cancelToken);
       const params = { ids: batches[i].join(","), fields: CREATIVE_FIELDS, access_token: token };
       const data = await graphFetch(base, params);
       Object.assign(result, data);
@@ -512,22 +521,23 @@
     return result;
   }
 
-  async function fetchAccountVideos(accountId, token, apiVersion, log) {
+  async function fetchAccountVideos(accountId, token, apiVersion, log, cancelToken) {
     const url = `https://graph.facebook.com/${apiVersion}/${accountId}/advideos`;
     const rows = await graphPaginate(url, { fields: "id,title,created_time", limit: "500", access_token: token },
-      (p, n, total) => log(`Account videos page ${p}: +${n} (${total} total)`));
+      (p, n, total) => log(`Account videos page ${p}: +${n} (${total} total)`), cancelToken);
     const map = {};
     rows.forEach(r => { map[r.id] = r.title; });
     return map;
   }
 
-  async function fetchImageNames(accountId, token, apiVersion, hashes, log) {
+  async function fetchImageNames(accountId, token, apiVersion, hashes, log, cancelToken) {
     if (!hashes.length) return {};
     const url = `https://graph.facebook.com/${apiVersion}/${accountId}/adimages`;
     let result = {};
     const batches = chunked(hashes, 50);
     for (let i = 0; i < batches.length; i++) {
-      const rows = await graphPaginate(url, { fields: "hash,name", hashes: JSON.stringify(batches[i]), limit: "500", access_token: token });
+      checkCancelled(cancelToken);
+      const rows = await graphPaginate(url, { fields: "hash,name", hashes: JSON.stringify(batches[i]), limit: "500", access_token: token }, null, cancelToken);
       rows.forEach(r => { result[r.hash] = r.name; });
       log(`Resolved image names batch ${i + 1}/${batches.length}`);
     }
@@ -563,15 +573,18 @@
   // ---------- orchestration ----------
 
   async function buildReport(opts, log) {
+    const cancelToken = opts.cancelToken;
     const accountId = opts.accountId.startsWith("act_") ? opts.accountId : `act_${opts.accountId}`;
 
+    checkCancelled(cancelToken);
     log("Fetching ad account info…");
     const accountInfo = await fetchAccountInfo(accountId, opts.token, opts.apiVersion);
 
+    checkCancelled(cancelToken);
     log("Fetching ad insights (delivery-based, not ad creation date)…");
     const insightRows = await fetchAdInsights(
       accountId, opts.token, opts.apiVersion, opts.dateMode, opts.datePreset,
-      opts.since, opts.until, opts.statuses, log
+      opts.since, opts.until, opts.statuses, log, cancelToken
     );
     if (!insightRows.length) {
       return { rows: [], message: "No ads found with delivery in the given range/filters." };
@@ -580,8 +593,9 @@
     log(`Raw spend from Meta across ${insightRows.length} ad(s) before any filtering: ₹${rawSpendTotal.toFixed(2)}`);
 
     const adIds = [...new Set(insightRows.map(r => r.ad_id).filter(Boolean))];
+    checkCancelled(cancelToken);
     log(`Found ${adIds.length} ad(s) with delivery in range. Resolving creatives…`);
-    const creativesByAd = await fetchAdCreatives(adIds, opts.token, opts.apiVersion, log);
+    const creativesByAd = await fetchAdCreatives(adIds, opts.token, opts.apiVersion, log, cancelToken);
 
     const allVideoIds = new Set();
     const allImageHashes = new Set();
@@ -592,10 +606,12 @@
       imageHashes.forEach(h => allImageHashes.add(h));
     });
 
+    checkCancelled(cancelToken);
     log("Resolving video titles via advideos…");
-    const videoTitles = await fetchAccountVideos(accountId, opts.token, opts.apiVersion, log);
+    const videoTitles = await fetchAccountVideos(accountId, opts.token, opts.apiVersion, log, cancelToken);
+    checkCancelled(cancelToken);
     log("Resolving image names via adimages…");
-    const imageNames = await fetchImageNames(accountId, opts.token, opts.apiVersion, [...allImageHashes], log);
+    const imageNames = await fetchImageNames(accountId, opts.token, opts.apiVersion, [...allImageHashes], log, cancelToken);
 
     const rows = insightRows.map(r => {
       const obj = creativesByAd[r.ad_id];
@@ -609,6 +625,7 @@
       const { purchases, purchaseValue } = extractPurchaseMetrics(r.actions, r.action_values);
       const spend = parseFloat(r.spend) || 0;
       return {
+        thumbnail_url: creative ? creative.thumbnail_url || null : null,
         ad_account_id: accountInfo.id,
         ad_account_name: accountInfo.name || accountInfo.id,
         ad_id: r.ad_id,
@@ -640,10 +657,10 @@
 
   // Exposed for the test harness (osascript/node) run outside the DOM.
   if (typeof module !== "undefined") {
-    module.exports = { chunked, extractMediaRefs, resolveMedia, extractPurchaseMetrics, summarizeActions, matchesFilters, extractCreativeCodes, daysActive };
+    module.exports = { chunked, extractMediaRefs, resolveMedia, extractPurchaseMetrics, summarizeActions, matchesFilters, extractCreativeCodes, daysActive, checkCancelled };
   }
   if (typeof globalThis !== "undefined") {
-    globalThis.__metaAdMediaDashboard = { chunked, extractMediaRefs, resolveMedia, extractPurchaseMetrics, summarizeActions, matchesFilters, extractCreativeCodes, daysActive, buildReport, fetchAccountInfo };
+    globalThis.__metaAdMediaDashboard = { chunked, extractMediaRefs, resolveMedia, extractPurchaseMetrics, summarizeActions, matchesFilters, extractCreativeCodes, daysActive, buildReport, fetchAccountInfo, checkCancelled };
   }
 
   // ---------- UI wiring (skipped when there's no document, e.g. under a JS test harness) ----------
@@ -652,6 +669,7 @@
   const $ = id => document.getElementById(id);
   let lastRows = [];
   let loadedAccounts = [];
+  let activeCancelToken = null;
 
   $("datePreset").addEventListener("change", () => {
     const isCustom = $("datePreset").value === "custom";
@@ -792,8 +810,9 @@
   const COLUMNS = [
     { key: "ad_account_name", label: "Account" },
     { key: "ad_name", label: "Ad name" },
-    { key: "creative_code", label: "Creative code" },
     { key: "media_name", label: "Media name" },
+    { key: "thumbnail_url", label: "Preview" },
+    { key: "creative_code", label: "Creative code" },
     { key: "media_type", label: "Type" },
     { key: "status", label: "Status" },
     { key: "active_days", label: "Active days", fmt: n => n == null ? "—" : fmtNum(n) },
@@ -836,6 +855,11 @@
       const cells = COLUMNS.map(c => {
         const raw = r[c.key];
         const val = c.fmt ? c.fmt(raw) : (raw == null ? "" : raw);
+        if (c.key === "thumbnail_url") {
+          if (!raw) return `<td class="preview-cell">—</td>`;
+          const src = String(raw).replace(/"/g, "&quot;");
+          return `<td class="preview-cell"><a href="${src}" target="_blank" rel="noopener"><img src="${src}" class="thumb" loading="lazy" alt="Ad preview"></a></td>`;
+        }
         if (c.key === "media_type") return `<td><span class="badge ${raw}">${raw}</span></td>`;
         const cls = c.key === "media_name" ? "media-name" : (c.key === "ad_name" ? "ad-name" : "");
         return `<td class="${cls}">${String(val).replace(/</g, "&lt;")}</td>`;
@@ -1025,7 +1049,12 @@
     if (dateMode === "custom" && (!since || !until)) { setStatus("Provide both Since and Until for a custom range.", true); return; }
     if (!statuses.length) { setStatus("Provide at least one status.", true); return; }
 
+    const cancelToken = { cancelled: false };
+    activeCancelToken = cancelToken;
+
     $("runBtn").disabled = true;
+    $("stopBtn").disabled = false;
+    $("stopBtn").style.display = "";
     $("csvBtn").disabled = true;
     $("log").textContent = "";
     $("results").style.display = "none";
@@ -1034,11 +1063,12 @@
     try {
       let rows = [];
       let message = null;
-      const baseOpts = { token, apiVersion, dateMode, datePreset, since, until, statuses, filters, filterCombinator };
+      const baseOpts = { token, apiVersion, dateMode, datePreset, since, until, statuses, filters, filterCombinator, cancelToken };
 
       if (runAllAccounts) {
         setStatus(`Running across ${loadedAccounts.length} account(s)…`);
         for (let i = 0; i < loadedAccounts.length; i++) {
+          if (cancelToken.cancelled) { appendLog("\nStopped by user."); break; }
           const acc = loadedAccounts[i];
           const accId = `act_${acc.account_id}`;
           appendLog(`\n=== Account ${i + 1}/${loadedAccounts.length}: ${acc.name || acc.business_name || accId} ===`);
@@ -1049,10 +1079,13 @@
             const acctSpend = result.rows.reduce((s, r) => s + r.spend, 0);
             appendLog(`  -> ${result.rows.length} ad(s) matched, spend ₹${acctSpend.toFixed(2)}`);
           } catch (e) {
+            if (cancelToken.cancelled) { appendLog("\nStopped by user."); break; }
             appendLog(`ERROR for ${acc.name || acc.business_name || accId}: ${e.message}`);
           }
         }
-        if (!rows.length) message = "No ads found with delivery in the given range/filters across any account.";
+        if (!cancelToken.cancelled && !rows.length) {
+          message = "No ads found with delivery in the given range/filters across any account.";
+        }
       } else {
         const result = await buildReport({ ...baseOpts, accountId }, appendLog);
         rows = result.rows;
@@ -1060,10 +1093,12 @@
       }
 
       lastRows = rows;
-      if (message) {
-        setStatus(message, false);
-      } else {
-        setStatus(`${rows.length} ad(s) matched.`, false);
+      const statusText = cancelToken.cancelled
+        ? `Stopped: ${rows.length} ad(s) collected before stopping.`
+        : (message || `${rows.length} ad(s) matched.`);
+      setStatus(statusText, false);
+
+      if (!message || cancelToken.cancelled) {
         const filterSummary = filters.length
           ? filters.map(f => `${FILTER_FIELDS.find(x => x.value === f.field).label} contains "${f.value}"`)
               .join(filterCombinator === "OR" ? " OR " : " AND ")
@@ -1075,10 +1110,25 @@
         $("csvBtn").disabled = rows.length === 0;
       }
     } catch (e) {
-      setStatus(e.message, true);
-      appendLog("ERROR: " + e.message);
+      if (e.message === "Stopped by user.") {
+        setStatus(e.message, false);
+        appendLog("Stopped by user.");
+      } else {
+        setStatus(e.message, true);
+        appendLog("ERROR: " + e.message);
+      }
     } finally {
       $("runBtn").disabled = false;
+      $("stopBtn").style.display = "none";
+      activeCancelToken = null;
+    }
+  });
+
+  $("stopBtn").addEventListener("click", () => {
+    if (activeCancelToken) {
+      activeCancelToken.cancelled = true;
+      $("stopBtn").disabled = true;
+      setStatus("Stopping…");
     }
   });
 })();
