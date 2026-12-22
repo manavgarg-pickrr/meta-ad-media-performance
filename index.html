@@ -576,6 +576,8 @@
     if (!insightRows.length) {
       return { rows: [], message: "No ads found with delivery in the given range/filters." };
     }
+    const rawSpendTotal = insightRows.reduce((s, r) => s + (parseFloat(r.spend) || 0), 0);
+    log(`Raw spend from Meta across ${insightRows.length} ad(s) before any filtering: ₹${rawSpendTotal.toFixed(2)}`);
 
     const adIds = [...new Set(insightRows.map(r => r.ad_id).filter(Boolean))];
     log(`Found ${adIds.length} ad(s) with delivery in range. Resolving creatives…`);
@@ -807,6 +809,7 @@
   ];
 
   let sortKey = "spend", sortDir = -1;
+  let lastSortedRows = [];
 
   function renderTable(rows) {
     const sorted = [...rows].sort((a, b) => {
@@ -814,6 +817,7 @@
       if (typeof av === "string") return sortDir * av.localeCompare(bv || "");
       return sortDir * ((av || 0) - (bv || 0));
     });
+    lastSortedRows = sorted;
 
     const thead = document.querySelector("#resultsTable thead");
     thead.innerHTML = "<tr>" + COLUMNS.map(c =>
@@ -992,8 +996,8 @@
   addFilterRow("media_name", "SRA");
 
   $("csvBtn").addEventListener("click", () => {
-    const csv = toCsv(lastRows);
-    const blob = new Blob([csv], { type: "text/csv" });
+    const csv = toCsv(lastSortedRows.length ? lastSortedRows : lastRows);
+    const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = "ad_media_performance.csv";
@@ -1042,6 +1046,8 @@
           try {
             const result = await buildReport({ ...baseOpts, accountId: accId }, appendLog);
             rows = rows.concat(result.rows);
+            const acctSpend = result.rows.reduce((s, r) => s + r.spend, 0);
+            appendLog(`  -> ${result.rows.length} ad(s) matched, spend ₹${acctSpend.toFixed(2)}`);
           } catch (e) {
             appendLog(`ERROR for ${acc.name || acc.business_name || accId}: ${e.message}`);
           }
